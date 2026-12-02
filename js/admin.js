@@ -340,7 +340,7 @@
 
     // Contato
     body.appendChild(section("Contato", [dl([
-      ["Nome social", c.nome_social], ["Nome civil", c.nome_social ? c.nome : null], ["E-mail", c.email], ["Telefone", c.telefone], ["CPF", can("editar") ? fmtCpf(c.cpf) : (c.cpf ? "***." + c.cpf.slice(3, 6) + ".***-**" : null)], ["LinkedIn", safeLink(c.linkedin_url, "Abrir perfil")], ["Cidade", c.cidade + "/" + c.uf]
+      ["Nome social", c.nome_social], ["Nome civil", c.nome_social ? c.nome : null], ["E-mail", emailReal(c) || "Sem e-mail informado"], ["Telefone", c.telefone], ["Origem do cadastro", c.origem_cadastro && c.origem_cadastro !== "site" ? (ORIGEM_CAD[c.origem_cadastro] || c.origem_cadastro) + (c.recebido_em ? " · recebido em " + fmtData(c.recebido_em) : "") : null], ["CPF", can("editar") ? fmtCpf(c.cpf) : (c.cpf ? "***." + c.cpf.slice(3, 6) + ".***-**" : null)], ["LinkedIn", safeLink(c.linkedin_url, "Abrir perfil")], ["Cidade", c.cidade + "/" + c.uf]
     ])]));
 
     // Perfil
@@ -434,7 +434,7 @@
     }
     var lk = safeLink(c.curriculo_link, "Abrir link do currículo informado pelo candidato");
     if (lk) cvNodes.push(el("p", null, [lk]));
-    if (!cvNodes.length) cvNodes.push(el("p", { class: "muted small", text: "Nenhum currículo enviado." }));
+    if (!cvNodes.length) cvNodes.push(el("p", { class: "muted small", text: (docs || []).some(function (d) { return d.tipo === "curriculo"; }) ? "O currículo recebido está em Documentos, mais abaixo nesta ficha." : "Nenhum currículo enviado." }));
     body.appendChild(section("Currículo", cvNodes));
 
     // Autorizações (última de cada finalidade)
@@ -445,7 +445,7 @@
       var k = ult[f];
       consList.appendChild(el("li", null, [
         el("span", { class: "pill " + (k && k.concedido ? "pill-ok" : "pill-no"), text: k && k.concedido ? "Sim" : "Não" }),
-        " " + FINALIDADES[f] + (k ? " — " + fmtDataHora(k.registrado_em) + " (aviso v" + k.versao_aviso + ")" : "")
+        " " + FINALIDADES[f] + (k ? " — " + fmtDataHora(k.registrado_em) + (k.versao_aviso === "manual" ? " (cadastro manual: ainda não autorizado pela pessoa)" : " (aviso v" + k.versao_aviso + ")") : "")
       ]));
     });
     var consNodes = [consList];
@@ -692,6 +692,7 @@
     $("btn-nova-vaga").addEventListener("click", function (e) { abrirVaga(null, null, e.currentTarget); });
     $("btn-nova-empresa").addEventListener("click", function (e) { abrirEmpresa(null, e.currentTarget); });
     $("btn-nova-pessoa").addEventListener("click", function (e) { abrirCliente(null, e.currentTarget); });
+    $("btn-novo-candidato").addEventListener("click", function (e) { abrirCadastroManual(e.currentTarget); });
     $("ori-filtros").addEventListener("submit", function (e) { e.preventDefault(); renderOri(); });
     $("of-busca").addEventListener("input", function () { renderOri(); });
     $("of-status").addEventListener("change", function () { renderOri(); });
@@ -833,7 +834,7 @@
     var wa = foneWa(c.telefone);
     if (wa) envio.appendChild(el("a", { class: "btn btn-whats btn-sm", target: "_blank", rel: "noopener noreferrer", text: "WhatsApp",
       onclick: function (e) { e.currentTarget.href = "https://wa.me/" + wa + "?text=" + encodeURIComponent(textoMensagem(nomeExib(c))); }, href: "https://wa.me/" + wa }));
-    envio.appendChild(el("a", { class: "btn btn-secondary btn-sm", text: "E-mail",
+    if (emailReal(c)) envio.appendChild(el("a", { class: "btn btn-secondary btn-sm", text: "E-mail",
       onclick: function (e) { e.currentTarget.href = "mailto:" + c.email + "?subject=" + encodeURIComponent("Permanência RH: seu perfil no Banco de Talentos") + "&body=" + encodeURIComponent(textoMensagem(nomeExib(c))); }, href: "mailto:" + c.email }));
     var resp = el("div", { class: "btn-row tight" });
     var tr;
@@ -852,7 +853,7 @@
       if (can("admin")) {
         var sair = el("button", { type: "button", class: "btn btn-danger-ghost btn-sm", text: "Pediu para sair" });
         confirmarDuasVezes(sair, "Confirmar pedido", function () {
-          sb.from("solicitacoes_titular").insert({ email_contato: c.email, tipo: "exclusao", candidato_id: c.id, detalhes: "Pedido feito no acompanhamento mensal." }).then(function (ins) {
+          sb.from("solicitacoes_titular").insert({ email_contato: emailReal(c) || c.telefone || c.email, tipo: "exclusao", candidato_id: c.id, detalhes: "Pedido feito no acompanhamento mensal." }).then(function (ins) {
             if (ins.error) { msg(erroAmigavel(ins.error), "err"); return; }
             registrar(false, "pediu exclusão dos dados", function () { msg("Pedido de exclusão registrado em Pedidos LGPD. Conclua a exclusão no cadastro da pessoa.", "ok"); });
           });
@@ -1513,7 +1514,7 @@
         var wa = foneWa(c.telefone);
         if (wa) acoes.appendChild(el("a", { class: "btn btn-primary btn-sm", target: "_blank", rel: "noopener noreferrer", href: "https://wa.me/" + wa, text: "Enviar pelo WhatsApp",
           onclick: function (ev) { ev.currentTarget.href = "https://wa.me/" + wa + "?text=" + encodeURIComponent(mensagemConvite(c, a, cands)); } }));
-        acoes.appendChild(el("a", { class: "btn btn-secondary btn-sm", href: "mailto:" + (c.email || ""), text: "E-mail",
+        if (emailReal(c)) acoes.appendChild(el("a", { class: "btn btn-secondary btn-sm", href: "mailto:" + (c.email || ""), text: "E-mail",
           onclick: function (ev) { ev.currentTarget.href = "mailto:" + c.email + "?subject=" + encodeURIComponent("Permanência RH: avaliação comportamental") + "&body=" + encodeURIComponent(mensagemConvite(c, a, cands)); } }));
       }
       if (a.status === "pendente") {
@@ -1935,6 +1936,169 @@
     return (s.length > 80 ? s.slice(-80) : s) || "arquivo";
   }
   function extDe(n) { var m = /\.([A-Za-z0-9]+)$/.exec(n || ""); return m ? m[1].toLowerCase() : ""; }
+
+  /* ------------------------------------------------------------ cadastro manual (currículo recebido por e-mail ou WhatsApp) */
+  var ORIGEM_CAD = { site: "Formulário do site", whatsapp: "WhatsApp", email: "E-mail", indicacao: "Indicação", outro: "Outro" };
+  var ESCOLARIDADES = ["Ensino fundamental incompleto", "Ensino fundamental completo", "Ensino médio incompleto", "Ensino médio completo", "Ensino técnico", "Ensino superior incompleto / cursando", "Ensino superior completo", "Pós-graduação / MBA", "Mestrado ou doutorado"];
+  var CV_EXT = ["pdf", "doc", "docx", "png", "jpg", "jpeg"];
+  var URL_AVISO = "https://permanenciarh.com.br/privacidade.html";
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  /** E-mail verdadeiro: o cadastro manual sem e-mail guarda um endereço técnico terminado em @invalid. */
+  function emailReal(c) { var e = c && c.email; return e && !/@invalid$/i.test(e) ? e : ""; }
+
+  function mensagemCiencia(nome) {
+    return "Olá, " + primeiroNome(nome) + "! Aqui é o Álamo, da Permanência RH. Recebi seu currículo e guardei no nosso Banco de Talentos para avisar você quando surgir uma oportunidade compatível. " +
+      "Uso seus dados só para isso e não compartilho seu perfil com empresas sem a sua autorização. Você pode pedir correção ou exclusão quando quiser. " +
+      "O Aviso de Privacidade está em " + URL_AVISO + ". Se preferir que eu apague seu cadastro, é só me responder aqui. Tudo bem para você?";
+  }
+
+  /** Guarda o currículo recebido na ficha (bucket privado "documentos", tipo Currículo). Resolve { erro: boolean }. */
+  function enviarCurriculoManual(candId, f) {
+    var mime = DOC_EXT[extDe(f.name)];
+    var caminho = "candidatos/" + candId + "/" + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)) + "-" + nomeSeguro(f.name);
+    return sb.storage.from("documentos").upload(caminho, f, { contentType: mime, upsert: false }).then(function (r1) {
+      if (r1.error) return { erro: true };
+      return sb.from("documentos_pessoa").insert({ candidato_id: candId, tipo: "curriculo", titulo: "Currículo", arquivo_nome: f.name.slice(0, 200), caminho: caminho, mime: mime, tamanho: f.size }).select("id").single().then(function (r2) {
+        if (r2.error) { sb.storage.from("documentos").remove([caminho]); return { erro: true }; }
+        return { erro: false };
+      });
+    });
+  }
+
+  function abrirCadastroManual(origin) {
+    abrirPainel("Novo candidato", "Cadastro manual", "Para currículos recebidos por e-mail ou WhatsApp, fora do formulário do site.", function (body) { formularioManual(body); }, origin);
+  }
+
+  function formularioManual(body) {
+    body.innerHTML = "";
+    var f = buildForm([
+      { k: "nome", label: "Nome completo", required: true, max: 120, full: true },
+      { k: "nome_social", label: "Nome social (se houver)", max: 120 },
+      { k: "telefone", label: "Telefone / WhatsApp", max: 20, type: "tel", inputmode: "tel", hint: "Informe o telefone, o e-mail ou os dois." },
+      { k: "email", label: "E-mail", type: "email", max: 160 },
+      { k: "cidade", label: "Cidade", required: true, max: 80 },
+      { k: "uf", label: "UF", type: "select", required: true, options: UFS.map(function (u) { return [u, u]; }), def: "MG" },
+      { k: "area", label: "Área (obrigatória)", type: "select", placeholder: "Selecione", options: AREAS.map(function (a) { return [a, a]; }) },
+      { k: "cargo_desejado", label: "Cargo desejado (1ª opção)", required: true, max: 100 },
+      { k: "cargo_desejado_2", label: "2ª opção de cargo", max: 100 },
+      { k: "cargo_desejado_3", label: "3ª opção de cargo", max: 100 },
+      { k: "experiencia", label: "Experiência total", type: "select", placeholder: "Não informada", options: EXPS.map(function (x) { return [x, x]; }) },
+      { k: "escolaridade", label: "Escolaridade", type: "select", placeholder: "Não informada", options: ESCOLARIDADES.map(function (x) { return [x, x]; }) },
+      { k: "modalidade", label: "Modalidade", type: "select", required: true, options: [["todas", "Todas (aceita qualquer)"], ["presencial", "Presencial"], ["hibrido", "Híbrido"], ["remoto", "Remoto"]], def: "todas" },
+      { k: "tipos", label: "Tipo de oportunidade", type: "checks", options: opts(TIPOS), def: ["clt"], full: true },
+      { k: "linkedin_url", label: "LinkedIn (link)", max: 200, full: true },
+      { k: "competencias", label: "Competências", type: "textarea", max: 800, rows: 2, full: true, hint: "Opcional." },
+      { k: "resumo", label: "Resumo do perfil", type: "textarea", max: 1200, rows: 3, full: true, hint: "Opcional. Vazio, entra um texto padrão dizendo que o cadastro é manual." },
+      { k: "origem", label: "Como o currículo chegou (obrigatório)", type: "select", placeholder: "Selecione", options: [["whatsapp", "WhatsApp"], ["email", "E-mail"], ["indicacao", "Indicação"], ["outro", "Outro"]] },
+      { k: "recebido_em", label: "Recebido em", type: "date", def: hojeISO(0) },
+      { k: "observacao", label: "Observação interna", type: "textarea", max: 800, rows: 2, full: true, hint: "Fica só no histórico interno. Não vai para empresas." }
+    ], null, "cm");
+
+    var arq = el("input", { type: "file", id: "cm-arquivo", accept: CV_EXT.map(function (x) { return "." + x; }).join(",") });
+    var ciente = el("input", { type: "checkbox", id: "cm-ciente" });
+    var extra = el("div", { class: "fields" }, [
+      el("div", { class: "field full" }, [el("label", { for: "cm-arquivo", text: "Arquivo do currículo" }), arq,
+        el("span", { class: "hint", text: "PDF, Word ou imagem (PNG/JPG), até 10 MB. Fica guardado em Documentos, em armazenamento privado." })]),
+      el("div", { class: "field full" }, [
+        el("label", { class: "check-inline", for: "cm-ciente" }, [ciente, " Confirmo que a pessoa enviou o currículo por iniciativa própria, para fins de recrutamento."]),
+        el("span", { class: "hint", text: "O cadastro entra sem nenhuma autorização marcada: não é compartilhado com empresas e a ciência do Aviso de Privacidade fica como “Não” até a pessoa confirmar." })])
+    ]);
+
+    var err = el("p", { class: "error-msg", role: "alert" });
+    var dupBox = el("div", { class: "note", role: "status", hidden: true });
+    var btn = el("button", { type: "submit", class: "btn btn-primary btn-sm", text: "Cadastrar candidato" });
+    var form = el("form", { class: "admin-form", novalidate: true }, [f.node, extra, err, dupBox, el("div", { class: "btn-row" }, [btn])]);
+
+    function arquivoEscolhido() { return arq.files && arq.files[0] ? arq.files[0] : null; }
+    function mostrarDuplicado(d) {
+      dupBox.hidden = false; dupBox.innerHTML = "";
+      dupBox.appendChild(el("p", { text: d.codigo ? "Já existe um cadastro com este e-mail ou telefone: " + d.nome + " (" + d.codigo + ")." : "Já existe um cadastro com este e-mail ou telefone." }));
+      var linha = el("div", { class: "btn-row tight" });
+      if (d.id) linha.appendChild(el("button", { type: "button", class: "btn btn-secondary btn-sm", text: "Abrir o cadastro existente", onclick: function () { abrir(d.id); } }));
+      var fa = arquivoEscolhido();
+      if (d.id && fa) {
+        var anexar = el("button", { type: "button", class: "btn btn-primary btn-sm", text: "Anexar este currículo a ele" });
+        anexar.addEventListener("click", function () {
+          anexar.disabled = true;
+          enviarCurriculoManual(d.id, fa).then(function (r) {
+            anexar.disabled = false;
+            if (r.erro) { msg("Não foi possível guardar o arquivo. Tente de novo ou envie pela ficha, em Documentos.", "err"); return; }
+            msg("Currículo guardado na ficha existente.", "ok"); abrir(d.id);
+          });
+        });
+        linha.appendChild(anexar);
+      }
+      dupBox.appendChild(linha);
+    }
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault(); err.textContent = ""; dupBox.hidden = true;
+      var falta = f.faltando();
+      if (!f.inputs.area.value) falta.push("Área");
+      if (!f.inputs.origem.value) falta.push("Como o currículo chegou");
+      if (falta.length) { err.textContent = "Preencha: " + falta.join(", ") + "."; return; }
+      var v = f.values(), tel = (v.telefone || "").replace(/\D/g, "");
+      if (!v.email && !v.telefone) { err.textContent = "Informe ao menos o telefone ou o e-mail."; return; }
+      if (v.email && !EMAIL_RE.test(v.email)) { err.textContent = "O e-mail parece incorreto. Confira e tente de novo."; return; }
+      if (v.telefone && (tel.length < 10 || tel.length > 13)) { err.textContent = "O telefone precisa ter DDD e número (10 a 13 dígitos)."; return; }
+      if (v.linkedin_url && !/^https?:\/\//i.test(v.linkedin_url)) { err.textContent = "O link do LinkedIn precisa começar com https://."; return; }
+      var fa = arquivoEscolhido();
+      if (fa) {
+        if (CV_EXT.indexOf(extDe(fa.name)) < 0) { err.textContent = "Formato do currículo não aceito. Use PDF, Word (doc/docx) ou imagem (PNG/JPG)."; return; }
+        if (fa.size < 1) { err.textContent = "O arquivo está vazio."; return; }
+        if (fa.size > DOC_MAX) { err.textContent = "O arquivo tem " + tamanhoFmt(fa.size) + ". O limite é 10 MB."; return; }
+      }
+      if (!ciente.checked) { err.textContent = "Marque a confirmação de que a pessoa enviou o currículo por iniciativa própria."; return; }
+
+      btn.disabled = true; btn.textContent = "Cadastrando…";
+      sb.rpc("cadastrar_candidato_manual", { p: v }).then(function (r) {
+        if (r.error) {
+          btn.disabled = false; btn.textContent = "Cadastrar candidato";
+          err.textContent = /cadastrar_candidato_manual|PGRST202|42883/.test(String(r.error.code || "") + " " + String(r.error.message || ""))
+            ? "Recurso ainda não ativado: rode o arquivo supabase/sql/014-cadastro-manual.sql no SQL Editor do Supabase." : erroAmigavel(r.error);
+          return;
+        }
+        var d = r.data || {};
+        if (d.duplicado) { btn.disabled = false; btn.textContent = "Cadastrar candidato"; mostrarDuplicado(d); return; }
+        if (!d.ok) {
+          btn.disabled = false; btn.textContent = "Cadastrar candidato";
+          var M = { nome: "Confira o nome.", email: "Confira o e-mail.", telefone: "Confira o telefone.", contato: "Informe ao menos o telefone ou o e-mail.", cidade: "Informe a cidade.", uf: "Confira a UF.", cargo: "Informe a área e o cargo desejado.", linkedin: "Confira o link do LinkedIn.", origem: "Informe como o currículo chegou.", data: "Confira a data de recebimento." };
+          err.textContent = M[d.erro] || "Não foi possível cadastrar. Confira os campos e tente de novo.";
+          return;
+        }
+        (fa ? enviarCurriculoManual(d.id, fa) : Promise.resolve(null)).then(function (up) {
+          page = 0; listar();
+          sucessoManual(body, d, v, up === null ? "sem" : (up.erro ? "falha" : "ok"));
+        });
+      });
+    });
+
+    body.appendChild(el("p", { class: "hint", text: "Preencha o que o currículo trouxer. Os campos obrigatórios são só nome, contato, cidade, área, cargo e a origem; o resto pode ser completado depois." }));
+    body.appendChild(form);
+  }
+
+  function sucessoManual(body, d, v, arquivo) {
+    body.innerHTML = "";
+    var nome = v.nome_social || v.nome, aviso = el("span", { class: "small muted", role: "status" });
+    var texto = mensagemCiencia(nome);
+    var linhas = [el("p", null, [el("strong", { text: "Cadastro criado: " + d.codigo + ". " }), arquivo === "ok" ? "O currículo foi guardado em Documentos." : arquivo === "sem" ? "Nenhum arquivo anexado." : ""])];
+    if (arquivo === "falha") linhas.push(el("p", { class: "error-msg", text: "O cadastro foi criado, mas o arquivo do currículo não subiu. Abra a ficha e envie o arquivo em Documentos." }));
+    linhas.push(el("p", { class: "hint", text: "Esta pessoa ainda não leu o Aviso de Privacidade. Envie a mensagem abaixo; no acompanhamento de 30 dias ela também recebe o contato de confirmação." }));
+    var acoes = el("div", { class: "btn-row tight" }, [
+      el("button", { type: "button", class: "btn btn-secondary btn-sm", text: "Copiar mensagem com o Aviso", onclick: function () { copiar(texto, aviso); } })
+    ]);
+    var wa = foneWa(v.telefone);
+    if (wa) acoes.appendChild(el("a", { class: "btn btn-whats btn-sm", target: "_blank", rel: "noopener noreferrer", href: "https://wa.me/" + wa + "?text=" + encodeURIComponent(texto), text: "Enviar pelo WhatsApp" }));
+    var mail = v.email && EMAIL_RE.test(v.email) ? v.email : "";
+    if (mail) acoes.appendChild(el("a", { class: "btn btn-secondary btn-sm", href: "mailto:" + mail + "?subject=" + encodeURIComponent("Permanência RH: seu currículo") + "&body=" + encodeURIComponent(texto), text: "Enviar por e-mail" }));
+    linhas.push(acoes, aviso);
+    linhas.push(el("div", { class: "btn-row" }, [
+      el("button", { type: "button", class: "btn btn-primary btn-sm", text: "Abrir a ficha", onclick: function () { abrir(d.id); } }),
+      el("button", { type: "button", class: "btn btn-secondary btn-sm", text: "Cadastrar outro", onclick: function () { formularioManual(body); } })
+    ]));
+    body.appendChild(section("Pronto", linhas));
+  }
 
   /** Remove do armazenamento todos os arquivos de uma pessoa (antes de excluir o cadastro). Sem o SQL 012, não há o que apagar. */
   function apagarArquivos(coluna, id) {
@@ -2523,7 +2687,7 @@
         : { tipo: preset.tipo || (preset.empresa_id && !preset.candidato ? "reuniao" : "entrevista"), data: preset.data || isoLocal(new Date()), hora: "09:00", duracao: "60", modalidade: "presencial",
           empresa_id: preset.empresa_id || null, vaga_id: preset.vaga_id || null, lembretes: ["1440", "60"], status: "agendado" };
       if (!DURACOES.some(function (d) { return d[0] === base.duracao; })) DURACOES.push([base.duracao, base.duracao + " min"]);
-      var cand = c && c.candidatos ? { id: c.candidato_id, nome: nomeExib(c.candidatos), codigo: c.candidatos.codigo, email: c.candidatos.email } : preset.candidato || null;
+      var cand = c && c.candidatos ? { id: c.candidato_id, nome: nomeExib(c.candidatos), codigo: c.candidatos.codigo, email: emailReal(c.candidatos) } : preset.candidato || null;
 
       abrirPainel(c ? COMP_TIPO[c.tipo] : "Novo compromisso", c ? c.titulo : "Agendar", c ? diaLongo(ini) + " · " + hhmm(ini) : "Entrevista, reunião, devolutiva ou aplicação de testes", function (body) {
         if (c) body.appendChild(section("Lembretes no celular", [acoesComp(c), el("p", { class: "hint", text: "“Adicionar ao celular” baixa o compromisso com os lembretes escolhidos. Para tudo entrar sozinho na agenda do celular, use “Receber no celular” na aba Agenda." })]));
@@ -2582,7 +2746,7 @@
           el("label", { class: "check-inline", for: "cp-convite" }, [chkConv, " Enviar o convite do Google (com o link do Meet) por e-mail para a pessoa"]), avisoMeet, btnMeet]);
         f.node.insertBefore(boxMeet, f.inputs.local.closest(".field").nextSibling);
         function emailConvidado() {
-          if (cand && cand.email) return cand.email;
+          if (cand && emailReal(cand)) return cand.email;
           var e = emps.filter(function (x) { return x.id === f.inputs.empresa_id.value; })[0];
           return e && e.contato_email ? e.contato_email : "";
         }
